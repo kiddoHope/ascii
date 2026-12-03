@@ -1,0 +1,1813 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <title>For my beloved</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #0a090d;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #0a090d;
+      overscroll-behavior: none;
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+      min-width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    #ascii-canvas {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      outline: none;
+      background: #0a090d;
+      touch-action: none;
+    }
+
+    #flower-letter {
+      position: fixed;
+      z-index: 2;
+      top: 50%;
+      left: clamp(1.25rem, 7vw, 6rem);
+      width: min(30rem, calc(100vw - 2.5rem));
+      max-height: 50vh;
+      overflow: auto;
+      color: #f7eee1;
+      transform-origin: left center;
+      transform: perspective(900px) translateY(-50%) rotateX(var(--scene-pitch, 0deg)) rotateY(var(--scene-yaw, 0deg)) rotateZ(var(--flower-roll, 0deg));
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      pointer-events: none;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.78);
+    }
+
+    #flower-letter[hidden],
+    #flower-letter-status[hidden] {
+      display: none;
+    }
+
+    .flower-letter-content {
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+    }
+
+    #flower-letter.is-visible .flower-letter-content {
+      animation: letter-bloom 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+
+    #flower-letter.is-leaving .flower-letter-content {
+      animation: letter-fade-down 220ms cubic-bezier(0.77, 0, 0.175, 1) both;
+    }
+
+    #flower-letter-title {
+      margin: 0 0 0.65rem;
+      color: #ffe6bf;
+      font: 600 1.25rem/1.2 Georgia, 'Times New Roman', serif;
+    }
+
+    #flower-letter-message {
+      margin: 0;
+      color: #f0e5d7;
+      font: 400 1rem/1.55 Georgia, 'Times New Roman', serif;
+      white-space: pre-line;
+    }
+
+    #flower-letter-status {
+      position: fixed;
+      z-index: 3;
+      top: 1rem;
+      left: 50%;
+      width: min(36rem, calc(100vw - 2rem));
+      padding: 0.75rem 1rem;
+      color: #fff0dc;
+      background: rgba(74, 34, 39, 0.94);
+      border: 1px solid rgba(255, 196, 169, 0.4);
+      border-radius: 0.5rem;
+      font: 500 0.875rem/1.45 system-ui, sans-serif;
+      text-align: center;
+      transform: translateX(-50%);
+    }
+
+    @keyframes letter-bloom {
+      from {
+        opacity: 0;
+        transform: translateY(1.25rem) scale(0.94) rotateX(-14deg) rotateY(7deg);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1) rotateX(0) rotateY(0);
+      }
+    }
+
+    @keyframes letter-fade-down {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+
+      to {
+        opacity: 0;
+        transform: translateY(1.25rem) scale(0.97);
+      }
+    }
+
+    @media (max-width: 640px) {
+      #flower-letter {
+        top: auto;
+        bottom: max(1rem, env(safe-area-inset-bottom));
+        left: 50%;
+        width: calc(100vw - 2.5rem);
+        max-height: 30vh;
+        max-height: 30dvh;
+        overflow: auto;
+        text-align: center;
+        transform-origin: center top;
+        transform: perspective(900px) translateX(-50%) rotateX(var(--scene-pitch, 0deg)) rotateY(var(--scene-yaw, 0deg)) rotateZ(var(--flower-roll, 0deg));
+        pointer-events: auto;
+        overscroll-behavior: contain;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #flower-letter.is-visible .flower-letter-content,
+      #flower-letter.is-leaving .flower-letter-content {
+        animation-duration: 180ms;
+      }
+
+      @keyframes letter-bloom {
+        from {
+          opacity: 0;
+          transform: none;
+        }
+
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      @keyframes letter-fade-down {
+        from {
+          opacity: 1;
+          transform: none;
+        }
+
+        to {
+          opacity: 0;
+          transform: none;
+        }
+      }
+    }
+
+    #ascii-canvas:active {
+      cursor: grabbing;
+    }
+
+  </style>
+</head>
+<body>
+  <canvas id="ascii-canvas"></canvas>
+  <section id="flower-letter" aria-live="polite" aria-atomic="true" hidden>
+    <div class="flower-letter-content">
+      <h1 id="flower-letter-title"></h1>
+      <p id="flower-letter-message"></p>
+    </div>
+  </section>
+  <div id="flower-letter-status" role="status" hidden></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('ascii-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) return;
+      const letterPanel = document.getElementById('flower-letter');
+      const letterContent = letterPanel.querySelector('.flower-letter-content');
+      const letterTitle = document.getElementById('flower-letter-title');
+      const letterMessage = document.getElementById('flower-letter-message');
+      const letterStatus = document.getElementById('flower-letter-status');
+      const ASCII_RAMP = ' .,:;-~=+*#%@';
+      const RAMP_LEN = ASCII_RAMP.length;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const NEWSPRINT_LINES = [
+        "I don't go out, but I'll do it for you",
+        'You never liked it when I drink too much',
+        "I hate to dance, but I'd dance with you",
+        "'Cause I'd do anything to feel your touch",
+        "Don't like anybody, tell me why it's different with you",
+        "Don't believe in love, but no one makes me feel like you do",
+        "I don't say it much 'cause I just always thought that",
+        'That you knew, oh',
+        'But now you do to me',
+        "I'm wrapped around your finger and I can't stop",
+        'You know I got a soft spot for you',
+        "Baby, can't you see?",
+        "I need you 'cause you're everything that I'm not",
+        'You know I got a soft spot for you',
+        'You know I got a soft spot for you',
+        'Too late, don\'t wanna fall, baby, I just',
+        "Don't need somebody else to throw me aside",
+        "But I'm up all night, thinkin' 'bout how",
+        'It could be you to change my heart, but I',
+        "Don't like anybody, tell me why it's different with you",
+        "Don't believe in love, but no one makes me feel like you do",
+        "I don't say it much 'cause I just always thought that",
+        'That you knew, oh',
+        "it's what you do to me",
+        "I'm wrapped around your finger and I can't stop",
+        'You know I got a soft spot for you',
+        "Baby, can't you see?",
+        'You know I got a soft spot for you',
+        'You know I got a soft spot for you',
+        'For you',
+        'For you',
+        'You know I got a soft spot for you',
+        "it's what you do to me",
+        "I'm wrapped around your finger and I can't stop",
+        'You know I got a soft spot for you',
+        'You know I got a soft spot for you'
+      ].map((line) => line.padEnd(48).slice(0, 48));
+      const NP_ROWS = NEWSPRINT_LINES.length;
+      const NP_COLS = NEWSPRINT_LINES[0].length;
+
+      const COLORS = {
+        bg: '#0a090d',
+        spark: [152, 238, 168],
+        stem: [64, 188, 98],
+        calyx: [78, 206, 110],
+        leafBroad: [82, 214, 118],
+        leafBlade: [68, 196, 108],
+        ribbon: [216, 44, 68],
+        pollen: [255, 242, 168],
+
+        paperOuter: [236, 228, 206],
+        paperInner: [164, 154, 132],
+        paperCrease: [134, 124, 104],
+        paperInk: [92, 84, 70],
+
+        roseCrimson: [246, 42, 78],
+        roseCrimsonInner: [178, 18, 48],
+        roseBlush: [255, 158, 194],
+        roseBlushInner: [228, 94, 144],
+        roseCoral: [255, 118, 94],
+        roseCoralInner: [222, 64, 52],
+
+        sunflowerPetal: [255, 212, 42],
+        sunflowerDisk: [132, 74, 32],
+
+        tulipMagenta: [224, 72, 210],
+        tulipPeach: [255, 142, 84],
+
+        lilyIvory: [254, 250, 242],
+        lilyIvoryThroat: [236, 204, 118],
+        lilyStargazer: [255, 126, 180],
+        lilyStargazerThroat: [208, 34, 98],
+        lilyAnther: [246, 152, 36],
+
+        daisyPetal: [250, 252, 255],
+        daisyCenter: [255, 218, 48],
+
+        gerberaPink: [255, 92, 154],
+        gerberaOrange: [255, 132, 58],
+        gerberaRed: [238, 48, 74],
+        gerberaCenter: [124, 72, 28],
+
+        lavender: [178, 124, 255],
+        lavenderTip: [214, 176, 255],
+
+        peonyOuter: [252, 76, 104],
+        peonyInner: [255, 134, 148],
+        peonyStamen: [64, 32, 44],
+
+        babysbreath: [246, 252, 255]
+      };
+
+      const FLOWERS = [
+        { id: 'rose-crimson', type: 'rose', variant: 'crimson', x: 0.04, y: 2.12, z: 0.08, tiltX: 0.10, tiltZ: -0.04, scale: 1.08, phase: 0.0, stagger: 0.00, ctrl: [0.02, 0.45, 0.04] },
+        { id: 'sunflower-1', type: 'sunflower', x: -0.78, y: 2.02, z: -0.62, tiltX: -0.18, tiltZ: 0.30, scale: 1.05, phase: 0.4, stagger: 0.12, ctrl: [-0.40, 0.42, -0.32] },
+        { id: 'lily-ivory', type: 'lily', variant: 'ivory', x: 0.92, y: 1.94, z: -0.36, tiltX: -0.10, tiltZ: -0.36, scale: 1.04, phase: 0.8, stagger: 0.18, ctrl: [0.46, 0.38, -0.18] },
+        { id: 'peony-1', type: 'peony', x: -0.58, y: 1.62, z: 0.72, tiltX: 0.36, tiltZ: 0.24, scale: 1.02, phase: 1.2, stagger: 0.24, ctrl: [-0.28, 0.22, 0.36] },
+        { id: 'rose-blush', type: 'rose', variant: 'blush', x: 0.66, y: 1.56, z: 0.74, tiltX: 0.38, tiltZ: -0.26, scale: 0.98, phase: 1.6, stagger: 0.30, ctrl: [0.34, 0.20, 0.38] },
+
+        { id: 'sunflower-2', type: 'sunflower', x: 0.86, y: 1.58, z: -0.96, tiltX: -0.36, tiltZ: -0.34, scale: 0.96, phase: 2.0, stagger: 0.38, ctrl: [0.44, 0.22, -0.48] },
+        { id: 'lily-stargazer', type: 'lily', variant: 'stargazer', x: -1.26, y: 1.54, z: 0.12, tiltX: 0.10, tiltZ: 0.48, scale: 0.98, phase: 2.4, stagger: 0.44, ctrl: [-0.64, 0.18, 0.06] },
+        { id: 'tulip-magenta', type: 'tulip', variant: 'magenta', x: 0.02, y: 1.18, z: 1.18, tiltX: 0.54, tiltZ: 0.02, scale: 0.98, phase: 2.8, stagger: 0.50, ctrl: [0.01, 0.02, 0.58] },
+        { id: 'rose-coral', type: 'rose', variant: 'coral', x: -0.14, y: 1.66, z: -1.12, tiltX: -0.44, tiltZ: 0.08, scale: 0.96, phase: 3.2, stagger: 0.56, ctrl: [-0.08, 0.24, -0.56] },
+        { id: 'tulip-peach', type: 'tulip', variant: 'peach', x: 1.24, y: 1.24, z: 0.46, tiltX: 0.32, tiltZ: -0.52, scale: 0.96, phase: 3.6, stagger: 0.62, ctrl: [0.62, 0.05, 0.24] },
+
+        { id: 'daisy-1', type: 'daisy', x: -1.16, y: 1.06, z: 0.86, tiltX: 0.48, tiltZ: 0.46, scale: 0.95, phase: 4.0, stagger: 0.70, ctrl: [-0.58, -0.05, 0.44] },
+        { id: 'daisy-2', type: 'daisy', x: -1.28, y: 1.22, z: -0.78, tiltX: -0.32, tiltZ: 0.50, scale: 0.94, phase: 4.4, stagger: 0.76, ctrl: [-0.64, 0.06, -0.38] },
+        { id: 'lavender-1', type: 'lavender', x: 0.42, y: 2.52, z: -0.82, tiltX: -0.22, tiltZ: -0.16, scale: 1.08, phase: 4.8, stagger: 0.82, ctrl: [0.22, 0.72, -0.40] },
+        { id: 'lavender-2', type: 'lavender', x: -1.42, y: 2.18, z: -0.18, tiltX: -0.06, tiltZ: 0.44, scale: 1.00, phase: 5.2, stagger: 0.88, ctrl: [-0.72, 0.52, -0.08] },
+        { id: 'babysbreath-1', type: 'babysbreath', x: 1.38, y: 1.78, z: -0.06, tiltX: 0.06, tiltZ: -0.46, scale: 1.08, phase: 5.6, stagger: 0.95, ctrl: [0.70, 0.30, -0.02] },
+        { id: 'gerbera-pink', type: 'gerbera', variant: 'pink', x: -1.62, y: 1.46, z: 0.28, tiltX: 0.18, tiltZ: 0.58, scale: 1.02, phase: 6.0, stagger: 1.02, ctrl: [-0.82, 0.16, 0.14] },
+        { id: 'gerbera-orange', type: 'gerbera', variant: 'orange', x: 1.54, y: 1.64, z: 0.62, tiltX: 0.28, tiltZ: -0.56, scale: 1.00, phase: 6.4, stagger: 1.08, ctrl: [0.78, 0.24, 0.32] },
+        { id: 'gerbera-red', type: 'gerbera', variant: 'red', x: -0.96, y: 1.96, z: -1.18, tiltX: -0.38, tiltZ: 0.40, scale: 0.98, phase: 6.8, stagger: 1.14, ctrl: [-0.48, 0.44, -0.58] }
+      ];
+
+      const LEAVES = [
+        { style: 'broad', angle: 0.15, y: 0.22, len: 1.44, width: 0.44, stagger: 0.00 },
+        { style: 'blade', angle: 0.72, y: 0.08, len: 1.72, width: 0.22, stagger: 0.10 },
+        { style: 'broad', angle: 1.35, y: 0.24, len: 1.38, width: 0.42, stagger: 0.20 },
+        { style: 'blade', angle: 1.98, y: 0.10, len: 1.68, width: 0.22, stagger: 0.30 },
+        { style: 'broad', angle: 2.62, y: 0.20, len: 1.42, width: 0.44, stagger: 0.40 },
+        { style: 'blade', angle: 3.25, y: 0.08, len: 1.74, width: 0.22, stagger: 0.50 },
+        { style: 'broad', angle: 3.88, y: 0.25, len: 1.36, width: 0.40, stagger: 0.60 },
+        { style: 'blade', angle: 4.52, y: 0.10, len: 1.66, width: 0.22, stagger: 0.70 },
+        { style: 'broad', angle: 5.15, y: 0.18, len: 1.40, width: 0.42, stagger: 0.80 },
+        { style: 'blade', angle: 5.78, y: 0.08, len: 1.62, width: 0.22, stagger: 0.88 },
+        { style: 'broad', angle: 0.48, y: -0.28, len: 1.16, width: 0.34, stagger: 0.94 },
+        { style: 'broad', angle: 3.62, y: -0.26, len: 1.18, width: 0.34, stagger: 1.00 }
+      ];
+
+      const SPARKLE_CHARS = ['·', '*', '+', '°', '˙', '✦'];
+      const PARTICLES = Array.from({ length: 48 }, (_, i) => ({
+        angle: (i / 48) * Math.PI * 2 + Math.random() * 0.5,
+        radius: 1.4 + Math.random() * 2.3,
+        y: -1.8 + Math.random() * 5.0,
+        speedY: 0.15 + Math.random() * 0.25,
+        speedAngle: (Math.random() - 0.5) * 0.38,
+        phase: Math.random() * Math.PI * 2,
+        char: SPARKLE_CHARS[i % SPARKLE_CHARS.length]
+      }));
+
+      const state = {
+        elapsed: 0,
+        lastFrameTime: 0,
+        viewW: 0,
+        viewH: 0,
+
+        yaw: 0.24,
+        pitch: 0.16,
+        targetYaw: 0.24,
+        targetPitch: 0.16,
+        zoom: 1.0,
+        targetZoom: 1.0,
+
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        pinchDist: 0,
+        lastTapTime: 0,
+        isolatedIndex: null,
+        isolationProgress: 0,
+        isolationTarget: 0,
+        flowerHits: [],
+        backgroundRequestId: 0,
+        backgroundFrom: [0, 0],
+        backgroundTo: [0, 0],
+        backgroundTransitionStart: 0,
+        pointerMoved: false,
+        pointerStartX: 0,
+        pointerStartY: 0
+      };
+
+      let flowerLetters = {};
+      const backgroundImages = [null, null];
+      const backgroundImageCache = new Map();
+      const FLOWER_LETTERS_URL = new URL('./flower-letters.json', window.location.href);
+
+      function showLetterStatus(message) {
+        letterStatus.textContent = message;
+        letterStatus.hidden = false;
+      }
+
+      async function loadFlowerLetters() {
+        const response = await fetch(FLOWER_LETTERS_URL);
+        if (!response.ok) {
+          throw new Error(`Could not load flower-letters.json (${response.status}).`);
+        }
+
+        const config = await response.json();
+        if (!config || !config.flowers || typeof config.flowers !== 'object' || Array.isArray(config.flowers)) {
+          throw new Error('flower-letters.json must contain a "flowers" object.');
+        }
+
+        for (const flower of FLOWERS) {
+          const letter = config.flowers[flower.id];
+          if (!letter || typeof letter.title !== 'string' || typeof letter.message !== 'string') {
+            throw new Error(`flower-letters.json needs a title and message for "${flower.id}".`);
+          }
+          if (letter.backgroundImage !== null && typeof letter.backgroundImage !== 'string') {
+            throw new Error(`The backgroundImage for "${flower.id}" must be a path string or null.`);
+          }
+        }
+
+        return config.flowers;
+      }
+
+      function preloadBackgroundImage(imageUrl) {
+        let imageLoad = backgroundImageCache.get(imageUrl.href);
+        if (!imageLoad) {
+          imageLoad = new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error(`Could not load background image "${imageUrl.href}".`));
+            image.src = imageUrl.href;
+          });
+          backgroundImageCache.set(imageUrl.href, imageLoad);
+        }
+        return imageLoad;
+      }
+
+      function getBackgroundAlphas(now) {
+        if (!state.backgroundTransitionStart) return state.backgroundTo;
+        const progress = clamp((now - state.backgroundTransitionStart) / (reducedMotion ? 220 : 520), 0, 1);
+        const eased = easeOutCubic(progress);
+        const alphas = state.backgroundFrom.map((from, index) =>
+          from + (state.backgroundTo[index] - from) * eased
+        );
+        if (progress === 1) {
+          state.backgroundFrom = state.backgroundTo.slice();
+          state.backgroundTransitionStart = 0;
+        }
+        return alphas;
+      }
+
+      function transitionBackgroundTo(target) {
+        const now = performance.now();
+        state.backgroundFrom = getBackgroundAlphas(now);
+        state.backgroundTo = target;
+        state.backgroundTransitionStart = now || 1;
+      }
+
+      async function setFlowerBackground(imagePath) {
+        const requestId = ++state.backgroundRequestId;
+        if (!imagePath) {
+          transitionBackgroundTo([0, 0]);
+          return;
+        }
+
+        let imageUrl;
+        try {
+          imageUrl = new URL(imagePath, FLOWER_LETTERS_URL);
+        } catch (error) {
+          console.error(`Invalid background image path "${imagePath}".`, error);
+          if (requestId === state.backgroundRequestId) {
+            showLetterStatus(`Invalid background image path "${imagePath}" in flower-letters.json.`);
+          }
+          return;
+        }
+
+        let image;
+        try {
+          image = await preloadBackgroundImage(imageUrl);
+        } catch (error) {
+          console.error(`Could not load background image "${imagePath}".`, error);
+          if (requestId === state.backgroundRequestId) {
+            showLetterStatus(`Could not load background image "${imagePath}". Check its path in flower-letters.json.`);
+          }
+          return;
+        }
+
+        if (requestId !== state.backgroundRequestId) return;
+        const currentAlphas = getBackgroundAlphas(performance.now());
+        const nextIndex = currentAlphas[0] >= currentAlphas[1] ? 1 : 0;
+        backgroundImages[nextIndex] = image;
+        const target = [0, 0];
+        target[nextIndex] = 1;
+        transitionBackgroundTo(target);
+      }
+
+      function showFlowerLetter(flower) {
+        const letter = flowerLetters[flower.id];
+        letterTitle.textContent = letter ? letter.title : flower.id;
+        letterMessage.textContent = letter
+          ? letter.message
+          : 'This flower has no letter configuration loaded.';
+        letterPanel.classList.remove('is-leaving', 'is-visible');
+        letterPanel.hidden = false;
+        requestAnimationFrame(() => letterPanel.classList.add('is-visible'));
+        if (letter) setFlowerBackground(letter.backgroundImage);
+      }
+
+      function hideFlowerLetter() {
+        if (letterPanel.hidden) return;
+        letterPanel.classList.remove('is-visible');
+        letterPanel.classList.add('is-leaving');
+        setFlowerBackground(null);
+      }
+
+      letterContent.addEventListener('animationend', (event) => {
+        if (event.animationName !== 'letter-fade-down' || !letterPanel.classList.contains('is-leaving')) return;
+        letterPanel.hidden = true;
+        letterPanel.classList.remove('is-leaving');
+      });
+
+      function updateLetterSceneRotation(swayZ, swayX) {
+        if (letterPanel.hidden) return;
+
+        const selected = state.isolatedIndex === null ? null : FLOWERS[state.isolatedIndex];
+        const remainingTilt = selected ? 1 - easeOutCubic(state.isolationProgress) : 0;
+        const pitch = clamp(state.pitch + swayX + (selected ? selected.tiltX * remainingTilt : 0), -0.58, 0.58);
+        const yaw = Math.sin(state.yaw) * 0.42;
+        const roll = clamp(swayZ + (selected ? selected.tiltZ * remainingTilt : 0), -0.45, 0.45);
+        letterPanel.style.setProperty('--scene-pitch', `${(pitch * 180 / Math.PI).toFixed(2)}deg`);
+        letterPanel.style.setProperty('--scene-yaw', `${(yaw * 180 / Math.PI).toFixed(2)}deg`);
+        letterPanel.style.setProperty('--flower-roll', `${(roll * 180 / Math.PI).toFixed(2)}deg`);
+      }
+
+      let cols = 120;
+      let rows = 60;
+      let cellW = 8;
+      let cellH = 14;
+      let fontSize = 13;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      let zBuffer = new Float32Array(0);
+      let charBuffer = new Uint16Array(0);
+      let rBuffer = new Uint8Array(0);
+      let gBuffer = new Uint8Array(0);
+      let bBuffer = new Uint8Array(0);
+      let bouquetCharBuffer = new Uint16Array(0);
+      let bouquetRBuffer = new Uint8Array(0);
+      let bouquetGBuffer = new Uint8Array(0);
+      let bouquetBBuffer = new Uint8Array(0);
+
+      const LIGHT = normalizeVec3(0.42, 0.74, 0.52);
+      let camCosY = 1, camSinY = 0;
+      let camCosX = 1, camSinX = 0;
+      let camCosZ = 1, camSinZ = 0;
+      let projScale = 1, centerX = 0, centerY = 0;
+      const CAM_DIST = 8.4;
+
+      function normalizeVec3(x, y, z) {
+        const len = Math.hypot(x, y, z) || 1;
+        return { x: x / len, y: y / len, z: z / len };
+      }
+
+      function clamp(v, min, max) {
+        if (!Number.isFinite(v)) return min;
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function safePow(base, exp) {
+        return Math.pow(Math.max(0, base), exp);
+      }
+
+      function safeSqrt(val) {
+        return Math.sqrt(Math.max(0, val));
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        if (edge1 === edge0) return x < edge0 ? 0 : 1;
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeOutBackSoft(t) {
+        const c1 = 0.65;
+        const c3 = c1 + 1;
+        const x = clamp(t, 0, 1);
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function getViewportSize() {
+        const vv = window.visualViewport;
+        const w = vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 1024);
+        const h = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 768);
+        return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = getViewportSize();
+        const w = viewport.w;
+        const h = viewport.h;
+
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        fontSize = w < 640 ? 10 : w < 1024 ? 12 : 13;
+        cellW = Math.floor(fontSize * 0.62);
+        cellH = Math.floor(fontSize * 1.04);
+
+        cols = Math.max(48, Math.floor(w / cellW));
+        rows = Math.max(30, Math.floor(h / cellH));
+
+        offsetX = Math.floor((w - cols * cellW) * 0.5);
+        offsetY = Math.floor((h - rows * cellH) * 0.5);
+
+        const size = cols * rows;
+        zBuffer = new Float32Array(size);
+        charBuffer = new Uint16Array(size);
+        rBuffer = new Uint8Array(size);
+        gBuffer = new Uint8Array(size);
+        bBuffer = new Uint8Array(size);
+        bouquetCharBuffer = new Uint16Array(size);
+        bouquetRBuffer = new Uint8Array(size);
+        bouquetGBuffer = new Uint8Array(size);
+        bouquetBBuffer = new Uint8Array(size);
+      }
+
+      function updateCameraTransform(swayZ, swayX) {
+        camCosY = Math.cos(state.yaw);
+        camSinY = Math.sin(state.yaw);
+
+        const pitch = state.pitch + swayX;
+        camCosX = Math.cos(pitch);
+        camSinX = Math.sin(pitch);
+
+        camCosZ = Math.cos(swayZ);
+        camSinZ = Math.sin(swayZ);
+
+        const minDim = Math.min(cols * (cellW / cellH), rows);
+        projScale = minDim * 0.90 * state.zoom;
+        centerX = cols * 0.5;
+        centerY = rows * 0.53;
+      }
+
+      function projectWorldPoint(wx, wy, wz) {
+        const sx = wx * camCosZ - wy * camSinZ;
+        const sy = wx * camSinZ + wy * camCosZ;
+        const rx = sx * camCosY + wz * camSinY;
+        const rz1 = -sx * camSinY + wz * camCosY;
+        const ry = sy * camCosX - rz1 * camSinX;
+        const rz = sy * camSinX + rz1 * camCosX;
+        const z = rz + CAM_DIST;
+        if (z <= 0.5) return null;
+
+        const invZ = 1 / z;
+        const aspect = cellH / cellW;
+        return {
+          x: offsetX + (centerX + rx * invZ * projScale * aspect) * cellW,
+          y: offsetY + (centerY - ry * invZ * projScale) * cellH
+        };
+      }
+
+      function plotPoint(wx, wy, wz, nx, ny, nz, baseRGB, forceCharCode = 0, emissive = 0, alphaScale = 1.0) {
+        const sx = wx * camCosZ - wy * camSinZ;
+        const sy = wx * camSinZ + wy * camCosZ;
+        const sz = wz;
+
+        const rx = sx * camCosY + sz * camSinY;
+        const rz1 = -sx * camSinY + sz * camCosY;
+
+        const ry = sy * camCosX - rz1 * camSinX;
+        const rz = sy * camSinX + rz1 * camCosX;
+
+        const z = rz + CAM_DIST;
+        if (z <= 0.5) return;
+
+        const invZ = 1 / z;
+        const aspect = cellH / cellW;
+        const px = Math.floor(centerX + rx * invZ * projScale * aspect);
+        const py = Math.floor(centerY - ry * invZ * projScale);
+
+        if (px < 0 || px >= cols || py < 0 || py >= rows) return;
+
+        const idx = py * cols + px;
+        if (invZ <= zBuffer[idx]) return;
+
+
+        const nsx = nx * camCosZ - ny * camSinZ;
+        const nsy = nx * camSinZ + ny * camCosZ;
+        const nrx = nsx * camCosY + nz * camSinY;
+        const nrz1 = -nsx * camSinY + nz * camCosY;
+        const nry = nsy * camCosX - nrz1 * camSinX;
+        const nrz = nsy * camSinX + nrz1 * camCosX;
+
+        const dot = Math.abs(nrx * LIGHT.x + nry * LIGHT.y + nrz * LIGHT.z);
+        let lum = clamp(0.28 + dot * 0.72 + emissive, 0.12, 1.0);
+
+        const depthFade = clamp(1.18 - (z - 4.6) * 0.068, 0.48, 1.05);
+        lum = clamp(lum * depthFade, 0.12, 1.0);
+
+        zBuffer[idx] = invZ;
+
+        if (forceCharCode > 0) {
+          charBuffer[idx] = forceCharCode;
+        } else {
+          const charIdx = Math.min(RAMP_LEN - 1, Math.max(0, Math.floor(lum * (RAMP_LEN - 1))));
+          charBuffer[idx] = ASCII_RAMP.charCodeAt(charIdx);
+        }
+
+        const spec = lum > 0.85 ? (lum - 0.85) * 240 : 0;
+        const shade = (0.38 + lum * 0.76) * alphaScale;
+        rBuffer[idx] = Math.min(255, Math.max(0, Math.floor(baseRGB[0] * shade + spec)));
+        gBuffer[idx] = Math.min(255, Math.max(0, Math.floor(baseRGB[1] * shade + spec)));
+        bBuffer[idx] = Math.min(255, Math.max(0, Math.floor(baseRGB[2] * shade + spec)));
+      }
+
+      function renderSeedSpark(t) {
+        if (t < 0.05 || t > 1.2) return;
+        const pulse = Math.sin(clamp((t - 0.05) / 1.15, 0, 1) * Math.PI);
+        const y = -2.56 + smoothstep(0.05, 0.6, t) * 0.25;
+        plotPoint(0, y, 0, 0, 1, 0, COLORS.spark, 10022, 0.45, pulse); // '✦'
+        plotPoint(-0.08, y - 0.04, 0.06, 0, 1, 0, COLORS.spark, 183, 0.35, pulse * 0.8); // '·'
+        plotPoint(0.08, y - 0.03, -0.05, 0, 1, 0, COLORS.spark, 43, 0.35, pulse * 0.8); // '+'
+      }
+
+      function plotTubeRing(cx, cy, cz, radius, color) {
+        for (let a = 0; a < 3; a++) {
+          const ang = (a / 3) * Math.PI * 2;
+          const nx = Math.cos(ang);
+          const nz = Math.sin(ang);
+          plotPoint(cx + nx * radius, cy, cz + nz * radius, nx, 0.2, nz, color);
+        }
+      }
+
+      function renderGrowingStem(flower, stemP, bloomP) {
+        if (stemP <= 0.001) return;
+
+        const tieY = -1.22;
+        const baseX = -flower.x * 0.26;
+        const baseY = -2.56;
+        const baseZ = -flower.z * 0.26;
+
+        const spread = 0.76 + 0.24 * bloomP;
+        const endX = flower.x * spread;
+        const endY = flower.y - (1 - bloomP) * 0.12;
+        const endZ = flower.z * spread;
+
+        const ctrlX = flower.ctrl[0] * spread;
+        const ctrlY = flower.ctrl[1];
+        const ctrlZ = flower.ctrl[2] * spread;
+
+        // Lower segment: base -> gathered waist (covers stemP 0.0 -> 0.34)
+        const lowerFrac = clamp(stemP / 0.34, 0, 1);
+        const lowerSteps = Math.max(1, Math.floor(14 * lowerFrac));
+        for (let i = 0; i <= lowerSteps; i++) {
+          const t = i / 14;
+          if (t > lowerFrac) break;
+          const x = baseX * (1 - t);
+          const y = baseY + (tieY - baseY) * t;
+          const z = baseZ * (1 - t);
+          plotTubeRing(x, y, z, 0.044, COLORS.stem);
+        }
+
+        if (stemP > 0.34) {
+          const upperFrac = clamp((stemP - 0.34) / 0.66, 0, 1);
+          const maxSteps = flower.type === 'lavender' ? 26 : 22;
+          const curSteps = Math.max(1, Math.floor(maxSteps * upperFrac));
+          for (let i = 0; i <= curSteps; i++) {
+            const t = i / maxSteps;
+            const mt = 1 - t;
+            const x = 2 * mt * t * ctrlX + t * t * endX;
+            const y = mt * mt * tieY + 2 * mt * t * ctrlY + t * t * endY;
+            const z = 2 * mt * t * ctrlZ + t * t * endZ;
+            const r = (flower.type === 'babysbreath' || flower.type === 'lavender') ? 0.028 : (0.046 - t * 0.01);
+            plotTubeRing(x, y, z, r, COLORS.stem);
+          }
+        }
+      }
+
+      function renderGrowingLeaf(leaf, leafP) {
+        if (leafP <= 0.01) return;
+
+        const unfurl = easeOutCubic(leafP);
+        const cosA = Math.cos(leaf.angle);
+        const sinA = Math.sin(leaf.angle);
+        const isBlade = leaf.style === 'blade';
+        const col = isBlade ? COLORS.leafBlade : COLORS.leafBroad;
+
+        const uSteps = isBlade ? 16 : 13;
+        const vSteps = isBlade ? 3 : 5;
+
+        for (let iu = 1; iu <= uSteps; iu++) {
+          const u = iu / uSteps;
+          const halfW = (isBlade
+            ? Math.sin(safePow(u, 0.65) * Math.PI) * leaf.width
+            : Math.sin(u * Math.PI) * leaf.width * safePow(1 - u * 0.22, 0.6)) * (0.3 + 0.7 * unfurl);
+
+          const archY = isBlade
+            ? Math.sin(u * Math.PI * 0.65) * 0.74 * unfurl - u * u * 0.18
+            : Math.sin(u * Math.PI * 0.75) * 0.30 * unfurl - u * u * 0.28 * unfurl;
+
+          const dist = u * leaf.len * unfurl;
+
+          for (let iv = -vSteps; iv <= vSteps; iv++) {
+            const v = iv / vSteps;
+            const localX = dist;
+            const localZ = v * halfW;
+            const localY = archY + Math.abs(v) * (isBlade ? 0.04 : 0.07);
+
+            const wx = cosA * localX - sinA * localZ;
+            const wz = sinA * localX + cosA * localZ;
+            const wy = leaf.y + 0.36 + localY + u * 0.22 * (1 - unfurl);
+
+            plotPoint(wx, wy, wz, cosA * 0.3, 0.85, sinA * 0.3, col);
+          }
+        }
+      }
+
+      function sampleNewsprint(u, v) {
+        const col = ((Math.floor(u * NP_COLS) % NP_COLS) + NP_COLS) % NP_COLS;
+        const row = ((Math.floor(v * NP_ROWS) % NP_ROWS) + NP_ROWS) % NP_ROWS;
+        const ch = NEWSPRINT_LINES[row].charCodeAt(col);
+        const isInk = (ch >= 65 && ch <= 90) || ch === 61 || ch === 45 || ch === 124;
+        return { ch: ch === 32 ? 46 : ch, isInk };
+      }
+
+      function renderGrowingNewspaper(paperP, time) {
+        if (paperP <= 0.01) return;
+
+        const easeP = easeOutCubic(paperP);
+        const tieY = -1.22;
+        const skirtBottomY = -2.06;
+        const rustle = Math.sin(time * 1.6) * 0.018;
+
+        const thetaSteps = 84;
+        const vSteps = 34;
+
+        for (let it = 0; it < thetaSteps; it++) {
+          const u = it / thetaSteps;
+          const theta = u * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const backFactor = clamp(-sinT, 0, 1);
+          const peak1 = Math.exp(-Math.pow(theta - Math.PI * 1.28, 2) * 3.8) * 0.58;
+          const peak2 = Math.exp(-Math.pow(theta - Math.PI * 1.72, 2) * 3.8) * 0.52;
+          const frontDip = Math.exp(-Math.pow(theta - Math.PI * 0.50, 2) * 3.2) * 0.28;
+
+          const topY = 0.72 + backFactor * 0.92 + peak1 + peak2 - frontDip;
+
+          const pleat = Math.sin(theta * 7 + 0.4) * 0.036 + Math.cos(theta * 11) * 0.016;
+          const isCrease = Math.abs(Math.sin(theta * 7 + 0.4)) > 0.86;
+
+          const curBottomY = tieY + (skirtBottomY - tieY) * easeP;
+          const curTopY = tieY + (topY - tieY) * easeP;
+
+          for (let iv = 0; iv <= vSteps; iv++) {
+            const v = iv / vSteps;
+            const y = curBottomY + (curTopY - curBottomY) * v;
+
+            let r;
+            let ny;
+            if (y < tieY) {
+              const skirtT = (tieY - y) / (tieY - skirtBottomY);
+              r = 0.31 + skirtT * 0.23 + pleat * (0.4 + 0.6 * skirtT);
+              ny = -0.25;
+            } else {
+              const coneT = clamp((y - tieY) / (topY - tieY + 0.001), 0, 1);
+              const flare = safePow(coneT, 0.92) * (1.02 + backFactor * 0.24);
+              r = 0.31 + flare + pleat * (0.35 + 0.65 * coneT) + rustle * coneT;
+              ny = 0.28;
+            }
+
+            r += (1 - easeP) * 0.18;
+
+            const x = cosT * r;
+            const z = sinT * r;
+
+            const np = sampleNewsprint(u * 1.6 + v * 0.12, 1.0 - v);
+            const outerCol = np.isInk
+              ? COLORS.paperInk
+              : (isCrease ? COLORS.paperCrease : COLORS.paperOuter);
+
+            plotPoint(x, y, z, cosT * 0.92, ny, sinT * 0.92, outerCol, np.ch, 0.03);
+
+            if (y > tieY + 0.12 && iv % 2 === 0) {
+              const rIn = r - 0.055;
+              const innerCol = np.isInk ? COLORS.paperInk : COLORS.paperInner;
+              plotPoint(cosT * rIn, y, sinT * rIn, -cosT * 0.85, 0.35, -sinT * 0.85, innerCol, np.ch, -0.05);
+            }
+          }
+        }
+
+        const cuffSteps = 32;
+        for (let ic = 0; ic <= cuffSteps; ic++) {
+          const cf = ic / cuffSteps;
+          const theta = Math.PI * (0.14 + cf * 0.72);
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const foldTop = 0.56 + Math.abs(cf - 0.5) * 0.42;
+          const foldBot = tieY + 0.12;
+          const curTop = tieY + (foldTop - tieY) * easeP;
+
+          for (let j = 0; j <= 12; j++) {
+            const v = j / 12;
+            const y = foldBot + (curTop - foldBot) * v;
+            const coneT = clamp((y - tieY) / 1.9, 0, 1);
+            const r = 0.35 + safePow(coneT, 0.92) * 1.08 + 0.045;
+
+            const isLip = j === 12;
+            const np = sampleNewsprint(cf * 0.9 + 0.25, 1.0 - v * 0.7);
+            const col = isLip ? COLORS.paperOuter : (np.isInk ? COLORS.paperInk : COLORS.paperOuter);
+            const ch = isLip ? 61 : np.ch;
+
+            plotPoint(cosT * r, y, sinT * r, cosT * 0.9, 0.35, sinT * 0.9, col, ch, isLip ? 0.08 : 0.03);
+          }
+        }
+      }
+
+      function renderGrowingRibbon(ribbonP, time) {
+        if (ribbonP <= 0.01) return;
+
+        const tieY = -1.22;
+        const col = COLORS.ribbon;
+
+        // 1. Waist wrap
+        const wrapP = clamp(ribbonP / 0.45, 0, 1);
+        const maxAngle = wrapP * Math.PI * 2;
+        for (let yOff = -0.15; yOff <= 0.15; yOff += 0.05) {
+          const r = 0.35 + Math.abs(yOff) * 0.10;
+          for (let a = 0; a < 24; a++) {
+            const ang = (a / 24) * Math.PI * 2;
+            if (ang > maxAngle) break;
+            const nx = Math.cos(ang);
+            const nz = Math.sin(ang);
+            plotPoint(nx * r, tieY + yOff, nz * r, nx, yOff * 0.4, nz, col);
+          }
+        }
+
+        // 2. 3D Bow Loops
+        if (ribbonP > 0.35) {
+          const bowP = easeOutCubic(clamp((ribbonP - 0.35) / 0.45, 0, 1));
+          for (const side of [-1, 1]) {
+            for (let u = 0; u <= 1.0; u += 0.05) {
+              const theta = u * Math.PI * 2;
+              const sHalf = Math.sin(theta * 0.5);
+              const lx = side * (0.14 + 0.56 * bowP * sHalf * sHalf);
+              const ly = tieY + 0.25 * bowP * Math.sin(theta);
+              const lz = 0.36 + 0.22 * bowP * sHalf;
+              for (let v = -0.06; v <= 0.06; v += 0.04) {
+                plotPoint(lx, ly + v, lz + Math.abs(v) * 0.25, side * 0.3, 0.5, 0.8, col);
+              }
+            }
+          }
+        }
+
+        // 3. Flowing Ribbon Tails
+        if (ribbonP > 0.55) {
+          const tailP = easeOutCubic(clamp((ribbonP - 0.55) / 0.45, 0, 1));
+          for (const side of [-1, 1]) {
+            for (let t = 0; t <= tailP; t += 0.04) {
+              const flutter = Math.sin(time * 2.1 + t * 4.0 + side) * 0.06 * t;
+              const tx = side * (0.12 + t * 0.46) + flutter;
+              const ty = tieY - 0.06 - t * 1.12;
+              const tz = 0.38 + Math.sin(t * 2.5) * 0.14 + flutter;
+              for (let w = -0.04; w <= 0.04; w += 0.04) {
+                plotPoint(tx + w, ty, tz, side * 0.2, 0.3, 0.9, col);
+              }
+            }
+          }
+        }
+      }
+
+      function makeFlowerPlotter(flower, bloomP) {
+        const spread = 0.76 + 0.24 * bloomP;
+        const cx = flower.x * spread;
+        const cy = flower.y - (1 - bloomP) * 0.12;
+        const cz = flower.z * spread;
+
+        const tiltX = flower.tiltX * (0.76 + 0.24 * bloomP);
+        const tiltZ = flower.tiltZ * (0.76 + 0.24 * bloomP);
+        const cosTX = Math.cos(tiltX), sinTX = Math.sin(tiltX);
+        const cosTZ = Math.cos(tiltZ), sinTZ = Math.sin(tiltZ);
+
+        return function plotLocal(lx, ly, lz, lnx, lny, lnz, color, forceChar = 0, emissive = 0) {
+          const x1 = lx * cosTZ - ly * sinTZ;
+          const y1 = lx * sinTZ + ly * cosTZ;
+          const y2 = y1 * cosTX - lz * sinTX;
+          const z2 = y1 * sinTX + lz * cosTX;
+
+          const nx1 = lnx * cosTZ - lny * sinTZ;
+          const ny1 = lnx * sinTZ + lny * cosTZ;
+          const ny2 = ny1 * cosTX - lnz * sinTX;
+          const nz2 = ny1 * sinTX + lnz * cosTX;
+
+          plotPoint(cx + x1, cy + y2, cz + z2, nx1, ny2, nz2, color, forceChar, emissive);
+        };
+      }
+
+      function renderCalyx(plot, scale, budP, bloomP) {
+        if (budP <= 0.01) return;
+        const s = scale * budP;
+        const openAngle = 0.20 + bloomP * 1.15;
+        for (let i = 0; i < 5; i++) {
+          const az = (i / 5) * Math.PI * 2;
+          const cosAz = Math.cos(az), sinAz = Math.sin(az);
+          for (let u = 0.1; u <= 1.0; u += 0.22) {
+            const r = 0.04 * s + Math.sin(openAngle) * (u * 0.24 * s);
+            const h = -0.06 * s + Math.cos(openAngle) * (u * 0.24 * s);
+            plot(cosAz * r, h, sinAz * r, cosAz * 0.6, -0.4, sinAz * 0.6, COLORS.calyx, 118); // 'v'
+          }
+        }
+      }
+
+      function renderRose(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.48 + 0.52 * bloomP);
+        let outerCol = COLORS.roseCrimson, innerCol = COLORS.roseCrimsonInner;
+        if (flower.variant === 'blush') { outerCol = COLORS.roseBlush; innerCol = COLORS.roseBlushInner; }
+        else if (flower.variant === 'coral') { outerCol = COLORS.roseCoral; innerCol = COLORS.roseCoralInner; }
+
+        for (let layer = 0; layer < 3; layer++) {
+          const lf = layer / 2;
+          const count = 5 + layer;
+          const layerBloom = clamp((bloomP - (1 - lf) * 0.22) / 0.78, 0, 1);
+          const openAngle = (0.10 + lf * 0.12) + layerBloom * (0.40 + lf * 0.80);
+
+          const pLen = (0.40 + lf * 0.26) * scale;
+          const pWidth = (0.24 + lf * 0.14) * scale;
+          const baseR = (0.04 + lf * 0.08) * scale;
+
+          const col = [
+            Math.floor(innerCol[0] + (outerCol[0] - innerCol[0]) * lf),
+            Math.floor(innerCol[1] + (outerCol[1] - innerCol[1]) * lf),
+            Math.floor(innerCol[2] + (outerCol[2] - innerCol[2]) * lf)
+          ];
+
+          for (let p = 0; p < count; p++) {
+            const az = (p / count) * Math.PI * 2 + layer * 0.65 + flower.phase;
+            const cosAz = Math.cos(az), sinAz = Math.sin(az);
+
+            for (let iu = 1; iu <= 8; iu++) {
+              const u = iu / 8;
+              const halfW = Math.sin(safePow(u, 0.7) * Math.PI) * pWidth;
+              const curl = openAngle + safePow(u, 2.3) * (0.22 + 0.62 * layerBloom);
+              const radial = baseR + Math.sin(curl) * (u * pLen);
+              const height = Math.cos(curl) * (u * pLen);
+
+              for (let iv = -4; iv <= 4; iv++) {
+                const v = iv / 4;
+                const cup = (1 - v * v) * 0.07 * scale;
+                const r = radial + cup;
+                const tan = v * halfW;
+                plot(
+                  cosAz * r - sinAz * tan, height, sinAz * r + cosAz * tan,
+                  cosAz * Math.cos(curl * 0.7), Math.sin(curl * 0.7) + 0.35, sinAz * Math.cos(curl * 0.7),
+                  col
+                );
+              }
+            }
+          }
+        }
+      }
+
+      function renderSunflower(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 1.1, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.52 + 0.48 * bloomP);
+        const diskR = 0.34 * scale * (0.65 + 0.35 * bloomP);
+        const goldenAngle = 2.3999632;
+        const seedCount = 92;
+
+        for (let i = 0; i < seedCount; i++) {
+          const frac = i / seedCount;
+          const r = safeSqrt(frac) * diskR;
+          const theta = i * goldenAngle;
+          const domeY = Math.cos(frac * Math.PI * 0.5) * 0.14 * scale;
+          const ch = (i % 3 === 0) ? 111 : (i % 2 === 0 ? 58 : 42);
+          plot(Math.cos(theta) * r, domeY, Math.sin(theta) * r, Math.cos(theta) * 0.3, 0.95, Math.sin(theta) * 0.3, COLORS.sunflowerDisk, ch);
+        }
+
+        const numPetals = 18;
+        const openAngle = 0.12 + bloomP * 1.34;
+        for (let p = 0; p < numPetals; p++) {
+          const az = (p / numPetals) * Math.PI * 2 + flower.phase;
+          const cosAz = Math.cos(az), sinAz = Math.sin(az);
+          const stagger = (p % 2) * 0.08;
+          const pLen = (0.48 + stagger * 0.3) * scale;
+          const pWidth = 0.095 * scale;
+
+          for (let iu = 1; iu <= 8; iu++) {
+            const u = iu / 8;
+            const halfW = Math.sin(safePow(u, 0.55) * Math.PI) * pWidth;
+            const ang = openAngle + stagger + u * 0.18 * bloomP;
+            const radial = diskR * 0.88 + Math.sin(ang) * (u * pLen);
+            const height = Math.cos(ang) * (u * pLen);
+
+            for (let iv = -2; iv <= 2; iv++) {
+              const tan = (iv / 2) * halfW;
+              plot(cosAz * radial - sinAz * tan, height, sinAz * radial + cosAz * tan, cosAz * 0.25, 0.92, sinAz * 0.25, COLORS.sunflowerPetal, 0, 0.08);
+            }
+          }
+        }
+      }
+
+      function renderTulip(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 0.85, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.55 + 0.45 * bloomP);
+        const col = flower.variant === 'peach' ? COLORS.tulipPeach : COLORS.tulipMagenta;
+
+        for (let layer = 0; layer < 2; layer++) {
+          const count = 3;
+          const baseR = (0.08 + layer * 0.04) * scale;
+          const openAngle = 0.12 + bloomP * (0.36 + layer * 0.14);
+          const pLen = 0.68 * scale;
+          const pWidth = 0.34 * scale;
+
+          for (let p = 0; p < count; p++) {
+            const az = (p / count) * Math.PI * 2 + layer * (Math.PI / 3) + flower.phase;
+            const cosAz = Math.cos(az), sinAz = Math.sin(az);
+
+            for (let iu = 1; iu <= 9; iu++) {
+              const u = iu / 9;
+              const halfW = Math.sin(safePow(u, 0.78) * Math.PI) * pWidth;
+              const belly = Math.sin(u * Math.PI) * (0.16 + 0.08 * bloomP) * scale;
+              const radial = baseR + Math.sin(openAngle) * (u * pLen) + belly;
+              const height = Math.cos(openAngle) * (u * pLen);
+
+              for (let iv = -4; iv <= 4; iv++) {
+                const v = iv / 4;
+                const cup = (1 - v * v) * 0.09 * scale;
+                const r = radial + cup;
+                const tan = v * halfW;
+                plot(cosAz * r - sinAz * tan, height, sinAz * r + cosAz * tan, cosAz * 0.75, 0.55, sinAz * 0.75, col);
+              }
+            }
+          }
+        }
+      }
+
+      function renderLily(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 0.9, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.50 + 0.50 * bloomP);
+        const isStargazer = flower.variant === 'stargazer';
+        const tepalCol = isStargazer ? COLORS.lilyStargazer : COLORS.lilyIvory;
+        const throatCol = isStargazer ? COLORS.lilyStargazerThroat : COLORS.lilyIvoryThroat;
+
+        for (let p = 0; p < 6; p++) {
+          const isOuter = p % 2 === 0;
+          const az = (p / 6) * Math.PI * 2 + flower.phase;
+          const cosAz = Math.cos(az), sinAz = Math.sin(az);
+          const pLen = (isOuter ? 0.86 : 0.80) * scale;
+          const pWidth = (isOuter ? 0.20 : 0.17) * scale;
+          const openAngle = 0.14 + bloomP * 0.88;
+
+          for (let iu = 1; iu <= 10; iu++) {
+            const u = iu / 10;
+            const halfW = Math.sin(safePow(u, 0.62) * Math.PI) * pWidth;
+            const angle = openAngle + safePow(u, 1.9) * (0.28 + 0.98 * bloomP);
+            const radial = 0.05 * scale + Math.sin(angle) * (u * pLen);
+            const height = Math.cos(angle) * (u * pLen);
+
+            const isThroat = u < 0.38;
+            const col = isThroat ? throatCol : tepalCol;
+
+            for (let iv = -3; iv <= 3; iv++) {
+              const tan = (iv / 3) * halfW;
+              const speckle = (isThroat && Math.abs(iv) === 1 && iu % 2 === 0) ? 58 : 0;
+              plot(
+                cosAz * radial - sinAz * tan, height, sinAz * radial + cosAz * tan,
+                cosAz * Math.cos(angle * 0.6), Math.sin(angle * 0.6) + 0.4, sinAz * Math.cos(angle * 0.6),
+                col, speckle, isThroat ? 0.05 : 0.08
+              );
+            }
+          }
+        }
+
+        if (bloomP > 0.18) {
+          const stScale = clamp((bloomP - 0.18) / 0.82, 0, 1);
+          for (let s = 0; s < 6; s++) {
+            const az = (s / 6) * Math.PI * 2 + 0.3 + flower.phase;
+            const cosAz = Math.cos(az), sinAz = Math.sin(az);
+            const stLen = 0.56 * scale * stScale;
+
+            for (let iu = 1; iu <= 6; iu++) {
+              const u = iu / 6;
+              const r = Math.sin(u * 0.9) * 0.22 * scale * stScale;
+              const h = u * stLen;
+              const isAnther = iu === 6;
+              plot(
+                cosAz * r, h, sinAz * r, 0, 1, 0,
+                isAnther ? COLORS.lilyAnther : tepalCol,
+                isAnther ? 64 : 124,
+                isAnther ? 0.25 : 0.05
+              );
+            }
+          }
+        }
+      }
+
+      function renderDaisy(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 0.85, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.52 + 0.48 * bloomP);
+        const btnR = 0.20 * scale * (0.72 + 0.28 * bloomP);
+
+        for (let phi = 0; phi <= Math.PI * 0.5; phi += 0.32) {
+          const r = Math.sin(phi) * btnR;
+          const y = Math.cos(phi) * btnR * 0.65;
+          const cnt = Math.max(4, Math.floor(r * 42));
+          for (let i = 0; i < cnt; i++) {
+            const th = (i / cnt) * Math.PI * 2;
+            plot(Math.cos(th) * r, y, Math.sin(th) * r, 0, 1, 0, COLORS.daisyCenter, 0, 0.18);
+          }
+        }
+
+        const numPetals = 16;
+        const openAngle = 0.12 + bloomP * 1.40;
+        for (let p = 0; p < numPetals; p++) {
+          const az = (p / numPetals) * Math.PI * 2 + flower.phase;
+          const cosAz = Math.cos(az), sinAz = Math.sin(az);
+          const pLen = 0.48 * scale;
+          const pWidth = 0.068 * scale;
+
+          for (let iu = 1; iu <= 7; iu++) {
+            const u = iu / 7;
+            const halfW = Math.sin(safePow(u, 0.5) * Math.PI) * pWidth;
+            const radial = btnR * 0.85 + Math.sin(openAngle) * (u * pLen);
+            const height = Math.cos(openAngle) * (u * pLen);
+
+            for (let iv = -1; iv <= 1; iv++) {
+              const tan = iv * halfW;
+              plot(cosAz * radial - sinAz * tan, height, sinAz * radial + cosAz * tan, 0, 1, 0, COLORS.daisyPetal, 0, 0.12);
+            }
+          }
+        }
+      }
+
+      function renderGerbera(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 0.9, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.54 + 0.46 * bloomP);
+        const outerCol = flower.variant === 'orange'
+          ? COLORS.gerberaOrange
+          : (flower.variant === 'red' ? COLORS.gerberaRed : COLORS.gerberaPink);
+        const centerR = 0.24 * scale * (0.72 + 0.28 * bloomP);
+
+        for (let ring = 0; ring < 3; ring++) {
+          const ringFrac = ring / 3;
+          const petalCount = 18 - ring * 2;
+          const openAngle = 0.15 + bloomP * (1.18 - ringFrac * 0.18);
+          const pLen = (0.50 - ringFrac * 0.10) * scale;
+          const pWidth = (0.080 - ringFrac * 0.012) * scale;
+
+          for (let p = 0; p < petalCount; p++) {
+            const az = (p / petalCount) * Math.PI * 2 + ring * 0.31 + flower.phase;
+            const cosAz = Math.cos(az), sinAz = Math.sin(az);
+
+            for (let iu = 1; iu <= 8; iu++) {
+              const u = iu / 8;
+              const halfW = Math.sin(safePow(u, 0.58) * Math.PI) * pWidth;
+              const radial = centerR * 0.82 + Math.sin(openAngle) * (u * pLen);
+              const height = Math.cos(openAngle) * (u * pLen) - ringFrac * 0.03 * scale;
+
+              for (let iv = -2; iv <= 2; iv++) {
+                const tan = (iv / 2) * halfW;
+                const shade = ring === 2 ? 0.82 : 1;
+                const col = [
+                  Math.floor(outerCol[0] * shade),
+                  Math.floor(outerCol[1] * shade),
+                  Math.floor(outerCol[2] * shade)
+                ];
+                plot(cosAz * radial - sinAz * tan, height, sinAz * radial + cosAz * tan,
+                  cosAz * 0.25, 0.92, sinAz * 0.25, col, 0, 0.12);
+              }
+            }
+          }
+        }
+
+        for (let phi = 0; phi <= Math.PI * 0.5; phi += 0.24) {
+          const r = Math.sin(phi) * centerR;
+          const y = Math.cos(phi) * centerR * 0.72;
+          const cnt = Math.max(5, Math.floor(r * 38));
+          for (let i = 0; i < cnt; i++) {
+            const th = (i / cnt) * Math.PI * 2 + flower.phase;
+            plot(Math.cos(th) * r, y, Math.sin(th) * r,
+              0, 1, 0, COLORS.gerberaCenter, i % 3 === 0 ? 42 : 111, 0.20);
+          }
+        }
+      }
+
+      function renderLavender(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        const scale = flower.scale * budP;
+        const tiers = 10;
+        const gentleSway = Math.sin(state.elapsed * 1.9 + flower.phase * 5) * 0.065;
+
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / (tiers - 1);
+          const tierBloom = clamp((bloomP * 1.35 - frac * 0.45), 0, 1);
+          const y = (-0.54 + frac * 1.22) * scale;
+          const swayX = frac * frac * gentleSway;
+          const whorlR = (0.145 * (1 - frac * 0.52)) * scale * (0.35 + 0.65 * tierBloom);
+          const florets = Math.max(4, Math.floor(8 - frac * 3));
+
+          plot(swayX, y, 0, 0, 1, 0, COLORS.stem, 124, 0);
+
+          for (let f = 0; f < florets; f++) {
+            const az = (f / florets) * Math.PI * 2 + t * 0.65;
+            const fx = swayX + Math.cos(az) * whorlR;
+            const fz = Math.sin(az) * whorlR;
+            const glyph = (tierBloom > 0.55 && f % 2 === 0) ? 42 : 111;
+            const col = frac > 0.65 ? COLORS.lavenderTip : COLORS.lavender;
+            plot(fx, y, fz, Math.cos(az), 0.5, Math.sin(az), col, glyph, 0.14);
+          }
+        }
+      }
+
+      function renderPeony(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        renderCalyx(plot, flower.scale * 1.05, budP, bloomP);
+
+        const scale = flower.scale * budP * (0.50 + 0.50 * bloomP);
+
+        if (bloomP > 0.25) {
+          const stR = 0.22 * scale * clamp((bloomP - 0.25) / 0.75, 0, 1);
+          for (let i = 0; i < 24; i++) {
+            const az = (i / 24) * Math.PI * 2;
+            const r = stR * (0.45 + 0.55 * (i % 2));
+            plot(Math.cos(az) * r, 0.14 * scale, Math.sin(az) * r, 0, 1, 0, COLORS.peonyStamen, 42, 0.05);
+          }
+        }
+
+        for (let layer = 0; layer < 2; layer++) {
+          const count = layer === 0 ? 7 : 9;
+          const openAngle = (0.14 + layer * 0.14) + bloomP * (0.52 + layer * 0.45);
+          const pLen = (0.54 + layer * 0.14) * scale;
+          const pWidth = (0.32 + layer * 0.06) * scale;
+          const col = layer === 0 ? COLORS.peonyInner : COLORS.peonyOuter;
+
+          for (let p = 0; p < count; p++) {
+            const az = (p / count) * Math.PI * 2 + layer * 0.4 + flower.phase;
+            const cosAz = Math.cos(az), sinAz = Math.sin(az);
+
+            for (let iu = 1; iu <= 8; iu++) {
+              const u = iu / 8;
+              const halfW = Math.sin(safePow(u, 0.68) * Math.PI) * pWidth;
+              const ruffle = Math.sin(u * 9 + p * 2.1) * 0.045 * scale * bloomP;
+              const radial = 0.08 * scale + Math.sin(openAngle) * (u * pLen) + ruffle;
+              const height = Math.cos(openAngle) * (u * pLen) + Math.abs(ruffle) * 0.5;
+
+              for (let iv = -4; iv <= 4; iv++) {
+                const v = iv / 4;
+                const wave = Math.sin(v * Math.PI * 2 + p) * 0.03 * scale * u * bloomP;
+                const tan = v * halfW;
+                plot(
+                  cosAz * radial - sinAz * tan, height + wave, sinAz * radial + cosAz * tan,
+                  cosAz * 0.5, 0.8, sinAz * 0.5,
+                  col
+                );
+              }
+            }
+          }
+        }
+      }
+
+      function renderBabysBreath(flower, budP, bloomP) {
+        const plot = makeFlowerPlotter(flower, bloomP);
+        const scale = flower.scale * budP * (0.55 + 0.45 * bloomP);
+        const branches = 9;
+
+        for (let b = 0; b < branches; b++) {
+          const az = (b / branches) * Math.PI * 2 + flower.phase;
+          const elev = 0.28 + (b % 3) * 0.28;
+          const bLen = (0.48 + (b % 2) * 0.24) * scale;
+          const dx = Math.cos(az) * Math.cos(elev);
+          const dy = Math.sin(elev);
+          const dz = Math.sin(az) * Math.cos(elev);
+
+          for (let s = 1; s <= 5; s++) {
+            const u = s / 5;
+            plot(dx * bLen * u, dy * bLen * u, dz * bLen * u, 0, 1, 0, COLORS.stem, 47, 0);
+          }
+
+          const tipX = dx * bLen, tipY = dy * bLen, tipZ = dz * bLen;
+          const twinkle = Math.sin(state.elapsed * 3.8 + b * 1.7) > 0.2;
+          const starGlyph = bloomP > 0.4 ? (twinkle ? 42 : 43) : 183;
+          plot(tipX, tipY, tipZ, 0, 1, 0, COLORS.babysbreath, starGlyph, 0.34);
+
+          const subOffsets = [
+            [0.11, 0.08, 0.06],
+            [-0.10, 0.06, 0.09],
+            [0.05, -0.06, -0.10]
+          ];
+          for (let k = 0; k < subOffsets.length; k++) {
+            const o = subOffsets[k];
+            const sp = 0.45 + 0.55 * bloomP;
+            plot(
+              tipX + o[0] * scale * sp,
+              tipY + o[1] * scale * sp,
+              tipZ + o[2] * scale * sp,
+              0, 1, 0,
+              COLORS.babysbreath,
+              k === 0 ? 43 : 183,
+              0.28
+            );
+          }
+        }
+      }
+
+      function renderFlower(flower, budP, bloomP) {
+        if (budP <= 0.01) return;
+        switch (flower.type) {
+          case 'rose':        renderRose(flower, budP, bloomP); break;
+          case 'sunflower':   renderSunflower(flower, budP, bloomP); break;
+          case 'tulip':       renderTulip(flower, budP, bloomP); break;
+          case 'lily':        renderLily(flower, budP, bloomP); break;
+          case 'daisy':       renderDaisy(flower, budP, bloomP); break;
+          case 'gerbera':     renderGerbera(flower, budP, bloomP); break;
+          case 'lavender':    renderLavender(flower, budP, bloomP); break;
+          case 'peony':       renderPeony(flower, budP, bloomP); break;
+          case 'babysbreath': renderBabysBreath(flower, budP, bloomP); break;
+        }
+      }
+
+      function renderParticles(time, intensity) {
+        if (intensity <= 0.01) return;
+        for (let i = 0; i < PARTICLES.length; i++) {
+          const p = PARTICLES[i];
+          const y = ((p.y + time * p.speedY + 2.3) % 5.0) - 2.3;
+          const ang = p.angle + time * p.speedAngle;
+          const r = p.radius + Math.sin(time * 1.4 + p.phase) * 0.18;
+
+          const twinkle = 0.5 + 0.5 * Math.sin(time * 3.0 + p.phase);
+          if (twinkle < 0.28) continue;
+
+          plotPoint(Math.cos(ang) * r, y, Math.sin(ang) * r, 0, 1, 0, COLORS.pollen, p.char.charCodeAt(0), 0.32, intensity);
+        }
+      }
+
+      function renderBouquet(time, excludedFlower = -1) {
+        const paperP = smoothstep(2.0, 3.8, time);
+        renderGrowingNewspaper(paperP, time);
+
+        const ribbonP = smoothstep(2.6, 4.0, time);
+        renderGrowingRibbon(ribbonP, time);
+
+        for (const leaf of LEAVES) {
+          const leafStart = 1.4 + leaf.stagger * 0.65;
+          renderGrowingLeaf(leaf, smoothstep(leafStart, leafStart + 1.15, time));
+        }
+
+        state.flowerHits = [];
+        for (let i = 0; i < FLOWERS.length; i++) {
+          if (i === excludedFlower) continue;
+
+          const flower = FLOWERS[i];
+          const stemStart = 0.2 + flower.stagger * 0.75;
+          const stemProgress = easeOutCubic(clamp((time - stemStart) / 1.65, 0, 1));
+          const budStart = 3.0 + flower.stagger * 0.65;
+          const budProgress = easeOutCubic(clamp((time - budStart) / 1.0, 0, 1));
+          const bloomStart = 3.8 + flower.stagger * 1.35;
+          let bloomProgress = easeOutBackSoft(clamp((time - bloomStart) / 3.35, 0, 1));
+
+          if (time > 8.5) {
+            bloomProgress = clamp(bloomProgress + Math.sin(time * 1.35 + flower.phase) * 0.035, 0, 1.05);
+          }
+
+          renderGrowingStem(flower, stemProgress, clamp(bloomProgress, 0, 1));
+          renderFlower(flower, budProgress, bloomProgress);
+
+          if (excludedFlower < 0 && budProgress > 0.25 && bloomProgress > 0.08) {
+            const spread = 0.76 + 0.24 * bloomProgress;
+            const center = projectWorldPoint(
+              flower.x * spread,
+              flower.y - (1 - bloomProgress) * 0.12,
+              flower.z * spread
+            );
+            if (center) {
+              state.flowerHits.push({
+                index: i,
+                x: center.x,
+                y: center.y,
+                radius: Math.max(34, flower.scale * fontSize * 4.2)
+              });
+            }
+          }
+        }
+
+        renderParticles(time, smoothstep(5.5, 8.8, time));
+      }
+
+      function drawAsciiBuffer(chars, reds, greens, blues, alpha = 1) {
+        ctx.globalAlpha = alpha;
+        let lastColor = '';
+        for (let y = 0; y < rows; y++) {
+          const rowOffset = y * cols;
+          const py = offsetY + y * cellH;
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOffset + x;
+            const code = chars[idx];
+            if (code === 0) continue;
+
+            const color = `rgb(${reds[idx]},${greens[idx]},${blues[idx]})`;
+            if (color !== lastColor) {
+              ctx.fillStyle = color;
+              lastColor = color;
+            }
+            ctx.fillText(String.fromCharCode(code), offsetX + x * cellW, py);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawBackgroundImages(now, width, height) {
+        const alphas = getBackgroundAlphas(now);
+        let hasImage = false;
+        for (let i = 0; i < backgroundImages.length; i++) {
+          const image = backgroundImages[i];
+          const alpha = alphas[i];
+          if (!image || alpha <= 0.001) continue;
+
+          const scale = Math.max(width / image.width, height / image.height);
+          const imageWidth = image.width * scale;
+          const imageHeight = image.height * scale;
+          ctx.globalAlpha = alpha * 0.58;
+          ctx.drawImage(image, (width - imageWidth) * 0.5, (height - imageHeight) * 0.5, imageWidth, imageHeight);
+          hasImage = true;
+        }
+
+        ctx.globalAlpha = 1;
+        if (hasImage) {
+          ctx.fillStyle = 'rgba(10, 9, 13, 0.38)';
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+
+      function renderFrame(now) {
+        if (canvas.width === 0 || canvas.height === 0 || zBuffer.length === 0) {
+          resize();
+        }
+
+        if (!state.lastFrameTime) state.lastFrameTime = now;
+        const dt = Math.min((now - state.lastFrameTime) / 1000, 0.05);
+        state.lastFrameTime = now;
+        state.elapsed += dt;
+
+        const t = state.elapsed;
+
+        if (!state.isDragging) {
+          state.targetYaw += dt * 0.42;
+        }
+        state.yaw += (state.targetYaw - state.yaw) * Math.min(1, dt * 10);
+        state.pitch += (state.targetPitch - state.pitch) * Math.min(1, dt * 10);
+        state.zoom += (state.targetZoom - state.zoom) * Math.min(1, dt * 10);
+        const isolationRate = reducedMotion ? 8 : 3.2;
+        state.isolationProgress += (state.isolationTarget - state.isolationProgress) * Math.min(1, dt * isolationRate);
+        if (Math.abs(state.isolationTarget - state.isolationProgress) < 0.002) {
+          state.isolationProgress = state.isolationTarget;
+        }
+
+        const swayZ = Math.sin(t * 0.85) * 0.042;
+        const swayX = Math.cos(t * 0.68) * 0.026;
+
+        updateCameraTransform(swayZ, swayX);
+        updateLetterSceneRotation(swayZ, swayX);
+        state.flowerHits = [];
+        zBuffer.fill(-1);
+        charBuffer.fill(0);
+
+        if (t >= 0.05 && t < 0.75) {
+          const sparkAlpha = t < 0.25 ? smoothstep(0.05, 0.25, t) : (1 - smoothstep(0.35, 0.75, t));
+          plotPoint(0, -2.52, 0, 0, 1, 0, COLORS.pollen, 10022, 0.45, sparkAlpha); // '✦'
+        }
+
+        if (state.isolatedIndex !== null && state.isolationTarget === 0 && state.isolationProgress <= 0.001) {
+          state.isolatedIndex = null;
+        }
+
+        if (state.isolatedIndex !== null) {
+          const baseCenterY = centerY;
+          centerY += rows * (reducedMotion ? 0.24 : 0.72) * state.isolationProgress;
+          if (t > 0.2) {
+            renderBouquet(t, state.isolatedIndex);
+          }
+          bouquetCharBuffer.set(charBuffer);
+          bouquetRBuffer.set(rBuffer);
+          bouquetGBuffer.set(gBuffer);
+          bouquetBBuffer.set(bBuffer);
+          centerY = baseCenterY;
+
+          zBuffer.fill(-1);
+          charBuffer.fill(0);
+          rBuffer.fill(0);
+          gBuffer.fill(0);
+          bBuffer.fill(0);
+
+          const selected = FLOWERS[state.isolatedIndex];
+          const move = easeOutCubic(state.isolationProgress);
+          const arc = Math.sin(move * Math.PI) * 0.18;
+          const isolated = {
+            ...selected,
+            x: selected.x * (1 - move),
+            y: selected.y * (1 - move) + 0.55 * move,
+            z: selected.z * (1 - move),
+            tiltX: selected.tiltX * (1 - move),
+            tiltZ: selected.tiltZ * (1 - move),
+            scale: selected.scale + (selected.scale * 0.55) * move,
+            ctrl: [
+              selected.ctrl[0] * (1 - move),
+              selected.ctrl[1] * (1 - move) - arc,
+              selected.ctrl[2] * (1 - move)
+            ]
+          };
+          renderGrowingStem(isolated, 1, 1);
+          renderFlower(isolated, 1, 1);
+        } else if (t > 0.2) {
+          renderBouquet(t);
+        }
+
+        const viewport = getViewportSize();
+        const w = viewport.w;
+        const h = viewport.h;
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.46, Math.min(w, h) * 0.06, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
+        grad.addColorStop(0, '#11131a');
+        grad.addColorStop(1, COLORS.bg);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        drawBackgroundImages(now, w, h);
+
+        ctx.font = `600 ${fontSize}px ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace`;
+        ctx.textBaseline = 'top';
+
+        if (state.isolatedIndex !== null) {
+          const bouquetOpacity = 1 - smoothstep(0.68, 1, state.isolationProgress);
+          drawAsciiBuffer(bouquetCharBuffer, bouquetRBuffer, bouquetGBuffer, bouquetBBuffer, bouquetOpacity);
+        }
+        drawAsciiBuffer(charBuffer, rBuffer, gBuffer, bBuffer);
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      canvas.addEventListener('mousedown', (e) => {
+        state.isDragging = true;
+        state.pointerMoved = false;
+        state.pointerStartX = e.clientX;
+        state.pointerStartY = e.clientY;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+      });
+
+      function handleFlowerSelection(clientX, clientY) {
+        if (state.isolatedIndex !== null) {
+          state.isolationTarget = 0;
+          hideFlowerLetter();
+          state.targetYaw = 0.24;
+          state.targetPitch = 0.16;
+          state.targetZoom = 1;
+          return;
+        }
+
+        let nearest = null;
+        let nearestDistance = Infinity;
+        for (const hit of state.flowerHits) {
+          const dx = clientX - hit.x;
+          const dy = clientY - hit.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance <= hit.radius && distance < nearestDistance) {
+            nearest = hit;
+            nearestDistance = distance;
+          }
+        }
+        if (nearest) {
+          state.isolatedIndex = nearest.index;
+          state.isolationTarget = 1;
+          showFlowerLetter(FLOWERS[nearest.index]);
+          state.targetYaw = 0;
+          state.targetPitch = 0;
+          state.targetZoom = window.innerWidth < 640 ? 1.22 : 1.15;
+        }
+      }
+
+      canvas.addEventListener('click', (e) => {
+        if (state.pointerMoved) return;
+        handleFlowerSelection(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isDragging) return;
+        if (Math.hypot(e.clientX - state.pointerStartX, e.clientY - state.pointerStartY) > 6) {
+          state.pointerMoved = true;
+        }
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+
+        state.targetYaw += dx * 0.008;
+        state.targetPitch = clamp(state.targetPitch + dy * 0.006, -1.1, 1.1);
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.isDragging = false;
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.targetZoom = clamp(state.targetZoom - e.deltaY * 0.001, 0.55, 1.9);
+      }, { passive: false });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          state.lastTapTime = performance.now();
+          state.isDragging = true;
+          state.pointerMoved = false;
+          state.pointerStartX = e.touches[0].clientX;
+          state.pointerStartY = e.touches[0].clientY;
+          state.lastPointerX = e.touches[0].clientX;
+          state.lastPointerY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          state.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && state.isDragging) {
+          if (Math.hypot(e.touches[0].clientX - state.pointerStartX, e.touches[0].clientY - state.pointerStartY) > 6) {
+            state.pointerMoved = true;
+          }
+          const dx = e.touches[0].clientX - state.lastPointerX;
+          const dy = e.touches[0].clientY - state.lastPointerY;
+          state.lastPointerX = e.touches[0].clientX;
+          state.lastPointerY = e.touches[0].clientY;
+
+          state.targetYaw += dx * 0.01;
+          state.targetPitch = clamp(state.targetPitch + dy * 0.008, -1.1, 1.1);
+        } else if (e.touches.length === 2) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (state.pinchDist > 0) {
+            state.targetZoom = clamp(state.targetZoom * (dist / state.pinchDist), 0.55, 1.9);
+          }
+          state.pinchDist = dist;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', (e) => {
+        if (!state.pointerMoved && e.changedTouches && e.changedTouches.length) {
+          const touch = e.changedTouches[0];
+          handleFlowerSelection(touch.clientX, touch.clientY);
+          state.pointerMoved = true;
+        }
+        state.isDragging = false;
+        state.pinchDist = 0;
+      });
+
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', () => requestAnimationFrame(resize));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+      }
+
+
+      let started = false;
+      async function startEngine() {
+        resize();
+        if (!started) {
+          started = true;
+          try {
+            flowerLetters = await loadFlowerLetters();
+            letterStatus.hidden = true;
+          } catch (error) {
+            console.error('Failed to load flower-letters.json.', error);
+            showLetterStatus('Flower letters could not be loaded. Run this page through npm run dev so it can read flower-letters.json.');
+          }
+          requestAnimationFrame(renderFrame);
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startEngine);
+      } else {
+        startEngine();
+      }
+      window.addEventListener('load', startEngine);
+    })();
+  </script>
+</body>
+</html>

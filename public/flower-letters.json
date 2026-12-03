@@ -1,0 +1,94 @@
+{
+  "flowers": {
+    "rose-crimson": {
+      "title": "Crimson Rose",
+      "message": "Symbolizes deep, intense, and enduring romantic love—carrying the weight of mature passion, desire, and unwavering commitment.",
+      "backgroundImage": null
+    },
+    "sunflower-1": {
+      "title": "Sunflower",
+      "message": "Symbolizes loyalty and constant devotion—a love that always turns toward and follows its partner, just as the sunflower tracks the sun.",
+      "backgroundImage": null
+    },
+    "lily-ivory": {
+      "title": "Ivory Lily",
+      "message": "Symbolizes pure, sincere, and virtuous love—untainted devotion and quiet elegance rooted in lifelong vows.",
+      "backgroundImage": null
+    },
+    "peony-1": {
+      "title": "Peony",
+      "message": "Symbolizes romance, prosperity, and a happy marriage, along with the sweet vulnerability of falling in love.",
+      "backgroundImage": null
+    },
+    "rose-blush": {
+      "title": "Blush Rose",
+      "message": "Symbolizes gentle affection, admiration, and gratitude—a soft, tender, and deeply appreciative kind of love.",
+      "backgroundImage": null
+    },
+    "sunflower-2": {
+      "title": "Sunflower",
+      "message": "Symbolizes adoration and warmth—a steady, radiant love that brings light and strength through every season.",
+      "backgroundImage": null
+    },
+    "lily-stargazer": {
+      "title": "Stargazer Lily",
+      "message": "Symbolizes bold, passionate, and uplifting love—loving with intensity while celebrating each other's ambitions and dreams.",
+      "backgroundImage": null
+    },
+    "tulip-magenta": {
+      "title": "Magenta Tulip",
+      "message": "Symbolizes deep affection and wholehearted caring—the warmth, happiness, and lasting devotion of perfect love.",
+      "backgroundImage": null
+    },
+    "rose-coral": {
+      "title": "Coral Rose",
+      "message": "Symbolizes desire, enthusiasm, and passionate excitement—a love full of spark, infatuation, and vibrant energy.",
+      "backgroundImage": null
+    },
+    "tulip-peach": {
+      "title": "Peach Tulip",
+      "message": "Symbolizes sincerity, modesty, and quiet appreciation—a warm, genuine bond built on trust and loyalty.",
+      "backgroundImage": null
+    },
+    "daisy-1": {
+      "title": "Daisy",
+      "message": "Symbolizes innocent, loyal, and true love—faithfulness and a pure, uncomplicated heart.",
+      "backgroundImage": null
+    },
+    "daisy-2": {
+      "title": "Daisy",
+      "message": "Symbolizes new beginnings and enduring devotion—a love that stays honest, gentle, and steadfast over time.",
+      "backgroundImage": null
+    },
+    "lavender-1": {
+      "title": "Lavender",
+      "message": "Symbolizes devotion and serenity in love—a calm, steady relationship where you feel completely safe.",
+      "backgroundImage": null
+    },
+    "lavender-2": {
+      "title": "Lavender",
+      "message": "Symbolizes peace and quiet faithfulness—the comfort of feeling truly at home with the person you love.",
+      "backgroundImage": null
+    },
+    "babysbreath-1": {
+      "title": "Baby's Breath",
+      "message": "Symbolizes everlasting, undying love and pure-heartedness—delicate yet resilient eternal commitment.",
+      "backgroundImage": null
+    },
+    "gerbera-pink": {
+      "title": "Pink Gerbera",
+      "message": "Symbolizes admiration, adoration, and high esteem—a cheerful, lighthearted, and deeply appreciative affection.",
+      "backgroundImage": null
+    },
+    "gerbera-orange": {
+      "title": "Orange Gerbera",
+      "message": "Symbolizes warmth, joy, and vibrant affection—being the sunshine in someone's life with energy and optimism.",
+      "backgroundImage": null
+    },
+    "gerbera-red": {
+      "title": "Red Gerbera",
+      "message": "Symbolizes deep, passionate love and full immersion in romance—intense devotion paired with bright, joyful energy.",
+      "backgroundImage": null
+    }
+  }
+}
